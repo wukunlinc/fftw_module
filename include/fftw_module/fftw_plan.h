@@ -3,6 +3,7 @@
 
 #include <concepts>
 #include <memory>
+#include <span>
 
 #include "fftw3.h"
 #include "fftw_data_support.h"
@@ -59,13 +60,6 @@ namespace fftw
 		valid_r2c<T, U, option_t...> || 
 		valid_c2r<T, U, option_t...>;
 
-	template <typename T, typename U>
-	concept contiguous_of = requires (const T& container)
-	{
-		{ container.size() } -> std::integral;
-		{ container.data() } -> std::same_as<const U*>;
-	};
-
 	using guru_params = fftw_iodim64_do_not_use_me;
 
 	namespace split
@@ -117,9 +111,9 @@ namespace fftw
 
 	public:
 		// Advanced Interface
-		template <typename extent_t, typename... option_t>
-			requires valid_io_types<input_t, output_t>&& valid_option<input_t, output_t, option_t...>&& contiguous_of<extent_t, int>
-		plan(const extent_t& extent,
+		template <typename... option_t>
+			requires valid_io_types<input_t, output_t> && valid_option<input_t, output_t, option_t...>
+		plan(std::span<int> extent,
 			const int& num_batches,
 			input_t* input,
 			const int* inembed,
@@ -167,16 +161,15 @@ namespace fftw
 		}
 
 		// Basic Interface
-		template <typename extent_t, typename... option_t>
-			requires valid_io_types<input_t, output_t>&& valid_option<input_t, output_t, option_t...>&& contiguous_of<extent_t, int>
-		plan(const extent_t& extent, input_t* input, output_t* output, const unsigned int& optimization, const option_t& ...option) :
+		template <typename... option_t>
+			requires valid_io_types<input_t, output_t>&& valid_option<input_t, output_t, option_t...>
+		plan(std::span<int> extent, input_t* input, output_t* output, const unsigned int& optimization, const option_t& ...option) :
 			plan(extent, 1, input, nullptr, 1, 1, output, nullptr, 1, 1, optimization, option...) {}
 
 		// Guru Interface
-		template <typename rank_extent_t, typename batch_extent_t, typename... option_t>
-			requires valid_io_types<input_t, output_t> && valid_option<input_t, output_t, option_t...>&&
-		contiguous_of<rank_extent_t, guru_params> && contiguous_of<batch_extent_t, guru_params>
-			plan(const rank_extent_t& rank_extent, const batch_extent_t& batch_extent,
+		template <typename... option_t>
+			requires valid_io_types<input_t, output_t> && valid_option<input_t, output_t, option_t...>
+			plan(std::span<guru_params> rank_extent, std::span<guru_params> batch_extent,
 				input_t* input, output_t* output,
 				const unsigned int& optimization, const option_t& ...option)
 		{
@@ -213,9 +206,9 @@ namespace fftw
 		}
 
 		// Guru Split C2C
-		template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
+		template <supported_fp_type fp_type>
 			requires valid_c2c<input_t, output_t, direction>
-		plan(const rank_extent_t& rank_extent, const batch_extent_t& batch_extent,
+		plan(std::span<guru_params> rank_extent, std::span<guru_params> batch_extent,
 			fp_type* input_real, fp_type* input_imag, fp_type* output_real, fp_type* output_iamg,
 			const unsigned int& optimization)
 		{
@@ -234,9 +227,9 @@ namespace fftw
 		}
 
 		// Guru Split C2R
-		template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
+		template <supported_fp_type fp_type>
 			requires valid_c2r<input_t, output_t>
-		plan(const split::c2r&, const rank_extent_t& rank_extent, const batch_extent_t& batch_extent,
+		plan(const split::c2r&, std::span<guru_params> rank_extent, std::span<guru_params> batch_extent,
 			fp_type* input_real, fp_type* input_imag, fp_type* output_real,
 			const unsigned int& optimization)
 		{
@@ -255,9 +248,9 @@ namespace fftw
 		}
 
 		// Guru Split R2C
-		template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
+		template <supported_fp_type fp_type>
 			requires valid_r2c<input_t, output_t>
-		plan(const split::r2c&, const rank_extent_t& rank_extent, const batch_extent_t& batch_extent,
+		plan(const split::r2c&, std::span<guru_params> rank_extent, std::span<guru_params> batch_extent,
 			fp_type* input_real, fp_type* output_real, fp_type* output_imag,
 			const unsigned int& optimization)
 		{
@@ -331,16 +324,16 @@ namespace fftw
 		}
 	};
 
-	template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
-	plan(const rank_extent_t&, const batch_extent_t&, fp_type*, fp_type*, fp_type*, fp_type*, const unsigned int&)
+	template <supported_fp_type fp_type>
+	plan(std::span<guru_params>, std::span<guru_params>, fp_type*, fp_type*, fp_type*, fp_type*, const unsigned int&)
 		-> plan<std::complex<fp_type>, std::complex<fp_type>, true>;
 
-	template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
-	plan(const split::c2r&, const rank_extent_t&, const batch_extent_t&, fp_type*, fp_type*, fp_type*, const unsigned int&)
+	template <supported_fp_type fp_type>
+	plan(const split::c2r&, std::span<guru_params>, std::span<guru_params>, fp_type*, fp_type*, fp_type*, const unsigned int&)
 		-> plan<std::complex<fp_type>, fp_type, true>;
 
-	template <typename rank_extent_t, typename batch_extent_t, supported_fp_type fp_type>
-	plan(const split::r2c&, const rank_extent_t&, const batch_extent_t&, fp_type*, fp_type*, fp_type*, const unsigned int&)
+	template <supported_fp_type fp_type>
+	plan(const split::r2c&, std::span<guru_params>, std::span<guru_params>, fp_type*, fp_type*, fp_type*, const unsigned int&)
 		-> plan<fp_type, std::complex<fp_type>, true>;
 }
 
